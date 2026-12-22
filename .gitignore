@@ -1,0 +1,17 @@
+node_modules/
+dist/
+data/
+*.log
+.env
+*.local
+playwright-report/
+*.sqlite*
+.qa/
+.env.*
+*.local.*
+/play.html
+/折返火线-单机版.html
+/apps/web/public/hero.png
+/管理员密码.cmd
+__pycache__/
+*.pyc
