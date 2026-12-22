@@ -6,7 +6,7 @@
 
 [下载 Windows 64 位便携版](https://github.com/Sitstroke/ricochet-arena/releases/latest)（单个 EXE，无需安装 Node.js）。
 
-- 双击 `RicochetArena-1.2.0-win-x64.exe` 启动。程序会自动启动本地服务，并用 Edge 的应用窗口打开游戏；没有 Edge 时回退到默认浏览器。
+- 双击 `RicochetArena-1.3.0-win-x64.exe` 启动。程序会自动启动本地服务，并用 Edge 的应用窗口打开游戏；没有 Edge 时回退到默认浏览器。
 - 本地单人挑战和本地双人可以离线游玩；好友联机由房主在应用内创建房间，同一局域网的其他设备用浏览器打开邀请链接加入。
 - 保持启动后的命令行窗口开启；关闭窗口或按 Ctrl+C 结束服务。运行期间再次双击 EXE 会复用已有服务并打开游戏窗口。
 - 端口在 4174–4199 之间自动选择空闲值。首次启动后请在 Windows 防火墙中允许「专用网络」，否则其他设备无法访问联机地址。
@@ -68,7 +68,7 @@
 | 放射状圆环 | 地雷 | 按开火在脚下布雷，约 0.8 秒后生效，最多保留 12 秒。自己也能触发，放下后及时驶离。传送门启用时，附近无法布雷 |
 | 盾形 | 护盾 | 自动抵挡一次伤害，随后免伤 0.4 秒。持盾时仍可发射普通弹 |
 | 折线与圆点 | 瞄准辅助线 | 自动生效 15 秒，可连续发射普通弹。随炮口转动更新虚线，空心圆表示反弹点，预测回弹会打到自己时终点为橙红色 |
-| 深色导弹剪影 + 三点尾迹 | 追踪导弹 | 按开火发射一枚，速度为基础炮弹的 0.9 倍，自动转向最近的敌方坦克并沿弧线飞行，最多持续 15 秒；不反弹，撞墙或命中后消失，队友免伤 |
+| 深色导弹剪影 + 三点尾迹 | 追踪导弹 | 按开火发射一枚，速度为基础炮弹的 0.9 倍，自动转向最近的敌方坦克并沿弧线飞行，最多持续 20 秒；遇到墙自动拐弯规避，不会撞墙、不反弹，只有命中目标或时间耗尽后消失，队友免伤 |
 
 辅助线按当前墙面、砖墙耐久、挡板方向和车辆位置推演，最多显示 7 秒飞行距离与 6 次反弹。开火后，其他坦克的移动或其他炮弹改变地形会使实际落点变化。联机时只有拾取者能看到自己的辅助线，本地双人按坦克颜色区分。同样可以在管理员面板的装备菜单中试用。
 
@@ -96,7 +96,7 @@ npm.cmd start
 
 构建会执行类型检查，再更新 apps/web/dist 和单机 HTML。只玩发布包可跳过依赖安装与编译。服务端从环境变量读取 HOST、PORT、PUBLIC_ORIGIN 和 ARENA_DATA。默认在 data/arena.sqlite 存储管理员操作记录和赛果，活跃房间在内存中，重启会中断对战。发布给别人时请勿复制 data 或个人配置。
 
-构建 Windows 便携版 EXE 需要 Node.js 24.12.0，执行 `npm.cmd run desktop:dist` 后产物位于 `release/RicochetArena-1.2.0-win-x64.exe`。`desktop/sea-entry.mjs` 是独立启动器，会把网页、服务端和数据库 Worker 打入 Node.js 单可执行文件（SEA）的资源段，并在本地 `%LOCALAPPDATA%\Ricochet Arena` 解包运行；`deploy/desktop.mjs` 生成打包输入，`deploy/sea.mjs` 注入资源并写入图标与版本信息。
+构建 Windows 便携版 EXE 需要 Node.js 24.12.0，执行 `npm.cmd run desktop:dist` 后产物位于 `release/RicochetArena-1.3.0-win-x64.exe`。`desktop/sea-entry.mjs` 是独立启动器，会把网页、服务端和数据库 Worker 打入 Node.js 单可执行文件（SEA）的资源段，并在本地 `%LOCALAPPDATA%\Ricochet Arena` 解包运行；`deploy/desktop.mjs` 生成打包输入，`deploy/sea.mjs` 注入资源并写入图标与版本信息。
 
 **互联网部署**需要另备主机和域名。本包没有绑定公网服务。保留 Node 监听 127.0.0.1:4173，将 PUBLIC_ORIGIN 设为实际 HTTPS 站点源，例如 https://game.example.com（末尾无斜杠）。 给Caddy 设置 ARENA_DOMAIN 为对应域名，使用 deploy/Caddyfile 反向代理网页、接口和 WebSocket。检查 /health 返回 ready 为 true，再从外网验证登录、邀请和重连。更新前等对局结束，停服并备份旧程序与整个数据目录。若回滚，停服后恢复配套的程序和数据，再重启验证。
 

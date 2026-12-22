@@ -11,6 +11,8 @@ import {
   missileSeconds,
   missileSpeed,
   missileTurn,
+  missileAvoidTurn,
+  missileLookahead,
   dt,
   disc,
   sweep,
@@ -381,6 +383,7 @@ export function game(c: Config, seats: Seat[], seed: number) {
   }
   function flyMissile(s: Shot) {
     const candidates = targets(s.owner).filter((p) => p.i !== s.owner);
+    let wanted: number | undefined;
     if (candidates.length) {
       let target = candidates[0],
         gap = dist(s, target);
@@ -391,24 +394,98 @@ export function game(c: Config, seats: Seat[], seed: number) {
           target = p;
         }
       }
-      const current = Math.atan2(s.v.y, s.v.x),
-        wanted = Math.atan2(target.y - s.y, target.x - s.x),
-        difference = Math.atan2(
-          Math.sin(wanted - current),
-          Math.cos(wanted - current),
-        ),
-        turn = Math.max(
-          -missileTurn * dt,
-          Math.min(missileTurn * dt, difference),
-        );
-      if (turn) {
-        const a = current + turn;
-        s.v = { x: Math.cos(a), y: Math.sin(a) };
+      wanted = Math.atan2(target.y - s.y, target.x - s.x);
+    }
+    const current = Math.atan2(s.v.y, s.v.x),
+      step = missileSpeed * dt,
+      look = Math.max(missileLookahead, step),
+      avoidRadius = B + 0.05,
+      danger = !!sweep(g, s, s.v, look, avoidRadius),
+      maxTurn = (danger ? missileAvoidTurn : missileTurn) * dt,
+      delta = (a: number, b: number) =>
+        Math.atan2(Math.sin(a - b), Math.cos(a - b)),
+      score = (a: number, limit: number) => {
+        const d = direction(a),
+          wall = sweep(g, s, d, limit, avoidRadius),
+          clearance = (wall ? wall.t : limit) / limit;
+        let value = clearance * 4 - Math.abs(a - current) * 0.25;
+        if (wanted !== undefined) value -= Math.abs(delta(wanted, a));
+        return value;
+      };
+    let angle = current;
+    if (wanted !== undefined && !danger) {
+      angle =
+        current +
+        Math.max(-maxTurn, Math.min(maxTurn, delta(wanted, current)));
+    } else if (danger) {
+      let best = -Infinity;
+      for (let i = -4; i <= 4; i++) {
+        const a = current + (maxTurn * i) / 4,
+          value = score(a, look);
+        if (value > best) {
+          best = value;
+          angle = a;
+        }
       }
     }
-    const step = missileSpeed * dt;
-    const wall = sweep(g, s, s.v, step, B);
-    let length = wall?.t ?? step,
+    let dir = direction(angle);
+    if (sweep(g, s, dir, step, B)) {
+      let safe = false,
+        best = -Infinity;
+      for (let i = -4; i <= 4; i++) {
+        const a = current + (maxTurn * i) / 4,
+          d = direction(a);
+        if (sweep(g, s, d, step, B)) continue;
+        const value = score(a, look) - Math.abs(delta(a, angle)) * 0.15;
+        if (value > best) {
+          best = value;
+          safe = true;
+          angle = a;
+          dir = d;
+        }
+      }
+      if (!safe) {
+        let best = -Infinity,
+          escape: number | undefined;
+        for (let i = 0; i < 48; i++) {
+          const a = (i / 48) * Math.PI * 2,
+            d = direction(a);
+          if (sweep(g, s, d, step, B)) continue;
+          const wall = sweep(g, s, d, look, avoidRadius),
+            clearance = (wall ? wall.t : look) / look;
+          let value = clearance * 4;
+          if (wanted !== undefined) value -= Math.abs(delta(wanted, a)) * 0.8;
+          value -= Math.abs(delta(a, current)) * 0.4;
+          if (value > best) {
+            best = value;
+            escape = a;
+          }
+        }
+        if (escape === undefined) {
+          let clearance = -1;
+          for (let i = 0; i < 48; i++) {
+            const a = (i / 48) * Math.PI * 2,
+              hit = sweep(g, s, direction(a), look, B),
+              gap = hit ? hit.t : look;
+            if (gap > clearance) {
+              clearance = gap;
+              escape = a;
+            }
+          }
+        }
+        const limit = Math.max(maxTurn, missileAvoidTurn * dt);
+        s.v = direction(
+          current +
+            Math.max(
+              -limit,
+              Math.min(limit, delta(escape ?? current, current)),
+            ),
+        );
+        return --s.life > 0;
+      }
+    }
+    s.v = dir;
+    let length = step,
       victim: Tank | undefined;
     for (const p of candidates) {
       const n = disc(s, s.v, p, R + B);
@@ -420,13 +497,6 @@ export function game(c: Config, seats: Seat[], seed: number) {
     Object.assign(s, plus(s, s.v, length));
     if (victim) {
       hit(victim, s.owner);
-      event("spark", s);
-      return false;
-    }
-    if (wall) {
-      const o = wall.wall;
-      if (o?.kind === "brick") o.hp--;
-      if (o?.kind === "mirror") o.dir *= -1;
       event("spark", s);
       return false;
     }

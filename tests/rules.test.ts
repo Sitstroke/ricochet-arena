@@ -17,6 +17,7 @@ import {
   laserRay,
   laserWidth,
   shotLimit,
+  missileSeconds,
   missileSpeed,
   missileTurn,
   dt,
@@ -594,7 +595,7 @@ describe("tracking missile", () => {
     expect(Math.abs(cross)).toBeGreaterThan(0.05);
   });
 
-  it("flies straight with no target and expires after 15 seconds", () => {
+  it("flies straight with no target and expires after 20 seconds", () => {
     const e = sample(1),
       g = openField(e, 80, 20),
       p = g.tanks[0];
@@ -602,12 +603,13 @@ describe("tracking missile", () => {
     Object.assign(p, { x: 2, y: 5, a: 0, cd: 0 });
     const shot = launch(e);
     const x = shot.x,
-      y = shot.y;
-    for (let n = 1; n < 899; n++) e.step();
+      y = shot.y,
+      total = missileSeconds * 60;
+    for (let n = 1; n < total - 1; n++) e.step();
     expect(g.shots).toContain(shot);
     expect(shot.life).toBe(1);
     expect(shot.y).toBeCloseTo(y, 6);
-    expect(shot.x).toBeGreaterThan(x + 40);
+    expect(shot.x).toBeGreaterThan(x + 60);
     e.step();
     expect(g.shots).not.toContain(shot);
   });
@@ -715,40 +717,61 @@ describe("tracking missile", () => {
     expect(g.phase).toBe("round");
   });
 
-  it("breaks a brick, turns a mirror and disappears on solid cover", () => {
-    let e = sample(1),
-      g = openField(e, 40, 20),
+  it("steers around cover without damaging it or disappearing", () => {
+    const e = sample(1),
+      g = openField(e, 30, 20),
+      p = g.tanks[0];
+    g.tanks[1].alive = false;
+    Object.assign(p, { x: 2, y: 5, a: 0, cd: 0 });
+    g.tiles.push(
+      {
+        x: 6,
+        y: 5,
+        kind: "brick",
+        hx: 0.2,
+        hy: 2,
+        hp: 3,
+        dir: 1,
+      },
+      { x: 6, y: 8.5, kind: "mirror", hp: 3, dir: 1 },
+    );
+    const shot = launch(e);
+    for (let i = 0; i < 300; i++) {
+      e.step();
+      expect(g.shots).toContain(shot);
+      expect(fits(g, shot, B)).toBe(true);
+    }
+    expect(g.tiles[0].hp).toBe(3);
+    expect(g.tiles[1].dir).toBe(1);
+  });
+
+  it("navigates around cover to hit a target behind a wall", () => {
+    const e = sample(1),
+      g = openField(e, 20, 20),
       p = g.tanks[0],
       target = g.tanks[1];
     Object.assign(p, { x: 2, y: 5, a: 0, cd: 0 });
     Object.assign(target, { x: 12, y: 5, alive: true, shield: 0 });
     g.tiles.push({
-      x: 6,
+      x: 8,
       y: 5,
-      kind: "brick",
-      hx: 0.2,
-      hy: 0.2,
-      hp: 1,
+      kind: "wall",
+      hx: wallWidth / 2,
+      hy: 4,
+      hp: 3,
       dir: 1,
     });
-    let shot = launch(e);
-    for (let i = 0; i < 120 && g.shots.includes(shot); i++) e.step();
-    expect(target.alive).toBe(true);
-    expect(g.tiles[0].hp).toBe(0);
-    expect(g.shots).not.toContain(shot);
-
-    e = sample(1);
-    g = openField(e, 40, 20);
-    p = g.tanks[0];
-    target = g.tanks[1];
-    Object.assign(p, { x: 2, y: 5, a: 0, cd: 0 });
-    Object.assign(target, { x: 12, y: 5, alive: true, shield: 0 });
-    g.tiles.push({ x: 6, y: 5, kind: "mirror", hp: 3, dir: 1 });
-    shot = launch(e);
-    for (let i = 0; i < 120 && g.shots.includes(shot); i++) e.step();
-    expect(target.alive).toBe(true);
-    expect(g.tiles[0].dir).toBe(-1);
-    expect(g.shots).not.toContain(shot);
+    const shot = launch(e);
+    let steps = 0;
+    for (
+      ;
+      steps < missileSeconds * 60 && g.shots.includes(shot);
+      steps++
+    ) {
+      e.step();
+      if (g.shots.includes(shot)) expect(fits(g, shot, B)).toBe(true);
+    }
+    expect(target.alive).toBe(false);
   });
 });
 

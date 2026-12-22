@@ -44,7 +44,7 @@ export function config(c: Config): Config {
     throw Error("房间配置无效");
   return { mode: c.mode, total: c.total, bots: c.bots, level: c.level };
 }
-export const version = 6;
+export const version = 7;
 export const names = [
   "齿轮",
   "苏打",
