@@ -96,7 +96,7 @@ npm.cmd start
 
 构建 Windows 便携版 EXE 需要 Node.js 24.12.0，执行 `npm.cmd run desktop:dist` 后产物位于 `release/RicochetArena-1.0.0-win-x64.exe`。`desktop/sea-entry.mjs` 是独立启动器，会把网页、服务端和数据库 Worker 打入 Node.js 单可执行文件（SEA）的资源段，并在本地 `%LOCALAPPDATA%\Ricochet Arena` 解包运行；`deploy/desktop.mjs` 生成打包输入，`deploy/sea.mjs` 注入资源并写入图标与版本信息。
 
-**互联网部署**需要另备主机和域名。本包没有绑定公网服务。保留 Node 监听 127.0.0.1:4173，将 PUBLIC_ORIGIN 设为实际 HTTPS 站点源，例如 https://game.example.com（末尾无斜杠）。给 Caddy 设置 ARENA_DOMAIN 为对应域名，使用 deploy/Caddyfile 反向代理网页、接口和 WebSocket。检查 /health 返回 ready 为 true，再从外网验证登录、邀请和重连。更新前等对局结束，停服并备份旧程序与整个数据目录。若回滚，停服后恢复配套的程序和数据，再重启验证。
+**互联网部署**需要另备主机和域名。本包没有绑定公网服务。保留 Node 监听 127.0.0.1:4173，将 PUBLIC_ORIGIN 设为实际 HTTPS 站点源，例如 https://game.example.com（末尾无斜杠）。 给Caddy 设置 ARENA_DOMAIN 为对应域名，使用 deploy/Caddyfile 反向代理网页、接口和 WebSocket。检查 /health 返回 ready 为 true，再从外网验证登录、邀请和重连。更新前等对局结束，停服并备份旧程序与整个数据目录。若回滚，停服后恢复配套的程序和数据，再重启验证。
 
 ## 验证与打包
 
