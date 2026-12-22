@@ -22,8 +22,9 @@ with tempfile.TemporaryDirectory() as temp:
    click=lambda k: page.locator('[data-do="'+k+'"]:visible').first.click()
    page.goto(next(Path.cwd().glob('*单机版.html')).as_uri())
    click("help")
-   assert page.locator(".supplies canvas").count()==5
+   assert page.locator(".supplies canvas").count()==6
    assert "瞄准辅助线" in page.locator("dialog").inner_text()
+   assert "追踪导弹" in page.locator("dialog").inner_text()
    assert "7 秒" in page.locator("dialog").inner_text()
    page.screenshot(path=".qa/items.png")
    click("close")

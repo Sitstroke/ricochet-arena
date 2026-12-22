@@ -46,7 +46,9 @@ export const dirs = [
 // Half-extents are in world cells. Both map views and the simulation use these values.
 export const wallWidth = 1 / 3;
 export const lanePitch = 2;
-export function buildMap(index: number) {
+// Portals stay in the maps and simulation; flip this switch to restore them.
+export const portalsEnabled = false;
+export function buildMap(index: number, portals = portalsEnabled) {
   const grid = layouts[index].split("\n");
   const w = grid[0].length + 2,
     h = grid.length + 2;
@@ -80,6 +82,7 @@ export function buildMap(index: number) {
       if (ch === "-" || ch === "|" || ch === "!" || ch === "=") {
         wall(p, ch === "-" || ch === "=", ch === "!" || ch === "=");
       } else if (ch === "x" || ch === "/" || ch === "o" || ch === ">") {
+        if (ch === "o" && !portals) continue;
         tiles.push({
           ...p,
           kind: ch === "o" ? "gate" : ch === ">" ? "boost" : "mirror",

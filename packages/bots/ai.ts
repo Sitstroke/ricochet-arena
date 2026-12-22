@@ -6,12 +6,14 @@ import {
   plus,
   direction,
   speed,
+  missileSpeed,
   fits,
   sweep,
   R,
   inBeam,
   laserRay,
 } from "../sim/physics.ts";
+import { missileGear } from "../protocol/index.ts";
 import type { Control } from "../protocol/index.ts";
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const aim = (p: Point, q: Point) => Math.atan2(q.y - p.y, q.x - p.x);
@@ -73,7 +75,9 @@ function waypoint(g: State, p: Tank, end: Point): Point {
   return end;
 }
 export function decide(g: State, who: Tank[], inputs: Control[]) {
-  const paths = g.shots.map((s) => {
+  const paths = g.shots
+    .filter((s) => s.kind !== "missile")
+    .map((s) => {
     const path = trace(g, s, s.v, Math.min(1, s.life / 60) * speed, s.left);
     const points: Point[] = [];
     let passed = 0;
@@ -92,6 +96,14 @@ export function decide(g: State, who: Tank[], inputs: Control[]) {
     }
     return { s, points, first: dist(path[0], path[1] ?? path[0]) };
   });
+  const missilePaths = g.shots
+    .filter((s) => s.kind === "missile")
+    .map((s) => {
+      const points: Point[] = [];
+      for (let j = 1; j <= 10; j++)
+        points.push(plus(s, s.v, (missileSpeed * 0.1 * j)));
+      return { s, points, first: 0 };
+    });
   const beams = g.tanks
     .filter((t) => t.alive && t.charge)
     .map((t) => ({ shooter: t, ray: laserRay(g, t, t.laserA) }));
@@ -113,9 +125,10 @@ export function decide(g: State, who: Tank[], inputs: Control[]) {
     const target = !sweep(g, p, direction(aim(p, goal)), dist(p, goal), R)
       ? goal
       : waypoint(g, p, goal);
-    const laser = p.gear === 1;
-    const can = enemy && (laser || inSight(p, enemy)),
-      near = can && (laser || dist(p, enemy) < 8);
+    const laser = p.gear === 1,
+      missile = p.gear === missileGear;
+    const can = enemy && (laser || missile || inSight(p, enemy)),
+      near = can && (laser || missile || dist(p, enemy) < 8);
     const desired = aim(p, near ? enemy : target),
       diff = angle(desired - p.a);
     const baseTurn =
@@ -128,13 +141,21 @@ export function decide(g: State, who: Tank[], inputs: Control[]) {
       drive: Math.abs(diff) > 0.65 || (near && dist(p, enemy) < 2) ? 0 : 1,
       fire: false,
     };
-    const threats = paths.filter(
-      (o) =>
-        dist(o.s, p) < 6.4 &&
-        (o.s.owner === p.i ||
-          g.cfg.mode < 2 ||
-          g.tanks[o.s.owner].team !== p.team),
-    );
+    const threats = [
+      ...paths.filter(
+        (o) =>
+          dist(o.s, p) < 6.4 &&
+          (o.s.owner === p.i ||
+            g.cfg.mode < 2 ||
+            g.tanks[o.s.owner].team !== p.team),
+      ),
+      ...missilePaths.filter(
+        (o) =>
+          o.s.owner !== p.i &&
+          dist(o.s, p) < 6.4 &&
+          (g.cfg.mode < 2 || g.tanks[o.s.owner].team !== p.team),
+      ),
+    ];
     // Easier opponents react to the closest threat. Hard mode compares all incoming paths.
     const relevant =
       level === 2
@@ -210,9 +231,11 @@ export function decide(g: State, who: Tank[], inputs: Control[]) {
     }
     const aligned =
       can &&
-      (laser
-        ? inBeam(laserRay(g, p, p.a), enemy)
-        : Math.abs(angle(aim(p, enemy) - p.a)) < 0.08 + 0.27 / dist(p, enemy));
+      (missile
+        ? dist(p, enemy) <= 12
+        : laser
+          ? inBeam(laserRay(g, p, p.a), enemy)
+          : Math.abs(angle(aim(p, enemy) - p.a)) < 0.08 + 0.27 / dist(p, enemy));
     move.fire =
       !!enemy &&
       (p.gear === 3

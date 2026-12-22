@@ -7,9 +7,11 @@ export const gear = [
   "地雷",
   "护盾",
   "瞄准辅助线",
+  "追踪导弹",
 ];
 export const guideGear = 5,
-  guideSeconds = 15;
+  guideSeconds = 15,
+  missileGear = 6;
 export const powers = ["无敌", "加速", "连射", "弹道预测"];
 export type Config = {
   mode: number;
@@ -42,7 +44,7 @@ export function config(c: Config): Config {
     throw Error("房间配置无效");
   return { mode: c.mode, total: c.total, bots: c.bots, level: c.level };
 }
-export const version = 4;
+export const version = 5;
 export const names = [
   "齿轮",
   "苏打",

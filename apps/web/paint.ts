@@ -2,7 +2,7 @@ import type { State, Tank } from "../../packages/sim/game.ts";
 import type { Point } from "../../packages/content/maps.ts";
 import { laserWidth, laserRay } from "../../packages/sim/physics.ts";
 import { shotGuide } from "../../packages/sim/game.ts";
-import { guideGear } from "../../packages/protocol/index.ts";
+import { guideGear, missileGear } from "../../packages/protocol/index.ts";
 export const colors = [
   "#2467c9",
   "#e24c2f",
@@ -103,6 +103,82 @@ export function paint(
     c.save();
     c.translate(p.x, p.y);
     c.rotate(a);
+  }
+  function drawMissile(color: string) {
+    c.lineJoin = "round";
+    c.lineCap = "round";
+    c.fillStyle = "#ff7a2f";
+    c.beginPath();
+    c.moveTo(-0.24, 0);
+    c.lineTo(-0.52, -0.06);
+    c.lineTo(-0.44, -0.018);
+    c.lineTo(-0.58, 0);
+    c.lineTo(-0.44, 0.018);
+    c.lineTo(-0.52, 0.06);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "#ffb02e";
+    c.beginPath();
+    c.moveTo(-0.24, 0);
+    c.lineTo(-0.44, -0.026);
+    c.lineTo(-0.38, 0);
+    c.lineTo(-0.44, 0.026);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "#fff3ae";
+    c.beginPath();
+    c.moveTo(-0.24, 0);
+    c.lineTo(-0.35, -0.012);
+    c.lineTo(-0.31, 0);
+    c.lineTo(-0.35, 0.012);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "#ffb02e";
+    c.strokeStyle = "#252928";
+    c.lineWidth = 0.018;
+    for (const side of [-1, 1]) {
+      c.beginPath();
+      c.moveTo(-0.16, side * 0.05);
+      c.lineTo(-0.28, side * 0.13);
+      c.lineTo(-0.23, side * 0.035);
+      c.closePath();
+      c.fill();
+      c.stroke();
+    }
+    c.beginPath();
+    c.moveTo(0.28, 0);
+    c.bezierCurveTo(0.21, -0.04, 0.13, -0.062, 0.02, -0.066);
+    c.lineTo(-0.19, -0.052);
+    c.quadraticCurveTo(-0.25, -0.045, -0.25, 0);
+    c.quadraticCurveTo(-0.25, 0.045, -0.19, 0.052);
+    c.lineTo(0.02, 0.066);
+    c.bezierCurveTo(0.13, 0.062, 0.21, 0.04, 0.28, 0);
+    c.closePath();
+    c.fillStyle = color;
+    c.fill();
+    c.strokeStyle = "#252928";
+    c.lineWidth = 0.02;
+    c.stroke();
+    c.beginPath();
+    c.moveTo(0.28, 0);
+    c.bezierCurveTo(0.21, -0.04, 0.13, -0.062, 0.02, -0.066);
+    c.lineTo(0.02, 0.066);
+    c.bezierCurveTo(0.13, 0.062, 0.21, 0.04, 0.28, 0);
+    c.closePath();
+    c.fillStyle = "#fff5cd";
+    c.fill();
+    c.lineWidth = 0.013;
+    c.stroke();
+    c.fillStyle = "#fff5cd";
+    c.beginPath();
+    c.roundRect(-0.1, -0.056, 0.036, 0.112, 0.012);
+    c.fill();
+    c.beginPath();
+    c.moveTo(-0.17, -0.037);
+    c.quadraticCurveTo(-0.015, -0.03, 0.1, -0.018);
+    c.strokeStyle = "rgba(255,255,255,0.3)";
+    c.lineWidth = 0.012;
+    c.stroke();
   }
   const key = [w, h, g.mapId].join("/");
   if (key !== cached) {
@@ -208,7 +284,12 @@ export function paint(
       c.setLineDash([0.22, 0.13]);
       line(p.x, p.y, end.x, end.y, "#e33327", Math.max(0.055, 1.4 / ratio));
       c.restore();
-    } else if (owner && (p.gear === guideGear || predict) && p.gear !== 3) {
+    } else if (
+      owner &&
+      (p.gear === guideGear || predict) &&
+      p.gear !== 3 &&
+      p.gear !== missileGear
+    ) {
       const color = tone(g, p);
       for (const offset of p.gear === 2 ? [-0.23, 0, 0.23] : [0]) {
         const { points, hitIndex } = shotGuide(g, p, offset);
@@ -305,6 +386,23 @@ export function paint(
       if (!p.online) text("AI", p.x, p.y + 0.49, size);
     }
   for (const s of g.shots) {
+    if (s.kind === "missile") {
+      const color = tone(g, g.tanks[s.owner]);
+      if (s.trail?.length) {
+        c.save();
+        for (let i = 0; i < s.trail.length; i++) {
+          const pt = s.trail[i],
+            t = (i + 1) / s.trail.length;
+          c.globalAlpha = 0.08 + 0.55 * t;
+          dot(pt.x, pt.y, 0.016 + 0.055 * t, color);
+        }
+        c.restore();
+      }
+      local(s, Math.atan2(s.v.y, s.v.x));
+      drawMissile(color);
+      c.restore();
+      continue;
+    }
     const r = Math.max(0.096, 3.35 / ratio);
     line(s.x, s.y, s.x - s.v.x * 0.3, s.y - s.v.y * 0.3, "#eb68286b", r * 1.28);
     dot(s.x, s.y, r * 1.16, "#282925");
@@ -413,6 +511,33 @@ export function drawSupply(c: CanvasRenderingContext2D, gear: number) {
     line(-0.035, -0.14, 0.165, 0.145, ink, 0.055);
     line(-0.16, -0.19, 0.09, -0.19, ink, 0.05);
     dot(0.165, 0.145, 0.062, ink);
+  } else if (gear === missileGear) {
+    c.save();
+    c.rotate((-38 * Math.PI) / 180);
+    c.fillStyle = ink;
+    c.beginPath();
+    c.moveTo(0.24, 0);
+    c.lineTo(0.08, -0.06);
+    c.lineTo(-0.14, -0.05);
+    c.lineTo(-0.2, -0.11);
+    c.lineTo(-0.18, -0.03);
+    c.lineTo(-0.18, 0.03);
+    c.lineTo(-0.2, 0.11);
+    c.lineTo(-0.14, 0.05);
+    c.lineTo(0.08, 0.06);
+    c.closePath();
+    c.fill();
+    dot(0.01, 0, 0.023, "#efb43e");
+    for (const [x, y, r, alpha] of [
+      [-0.25, 0.09, 0.021, 0.85],
+      [-0.3, 0.15, 0.016, 0.55],
+      [-0.34, 0.2, 0.011, 0.32],
+    ]) {
+      c.globalAlpha = alpha;
+      dot(x, y, r, ink);
+    }
+    c.globalAlpha = 1;
+    c.restore();
   } else {
     c.strokeStyle = ink;
     c.lineWidth = 0.066;

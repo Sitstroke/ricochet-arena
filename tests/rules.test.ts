@@ -16,6 +16,9 @@ import {
   R,
   laserRay,
   laserWidth,
+  missileSpeed,
+  missileTurn,
+  dt,
 } from "../packages/sim/physics.ts";
 import { game, shotGuide } from "../packages/sim/game.ts";
 import {
@@ -23,6 +26,7 @@ import {
   config,
   guideGear,
   guideSeconds,
+  missileGear,
 } from "../packages/protocol/index.ts";
 function sample(mode = 0, n = 2) {
   const seats = Array.from({ length: n }, (_, i) => ({
@@ -49,7 +53,9 @@ describe("16 arena layouts", () => {
   for (const [i, m] of maps.entries())
     it("reachable and covered " + i, () => {
       expect(m).toEqual(buildMap(i));
-      expect(m.tiles.filter((t) => t.kind === "gate")).toHaveLength(2);
+      expect(m.tiles.filter((t) => t.kind === "gate")).toHaveLength(0);
+      const enabled = buildMap(i, true);
+      expect(enabled.tiles.filter((t) => t.kind === "gate")).toHaveLength(2);
       expect(m.tiles.some((t) => t.kind === "mirror")).toBe(true);
       const q = [m.spawns[0]],
         seen = new Set(q.map((t) => t.y * m.w + t.x));
@@ -418,7 +424,7 @@ it("a guidance pickup allows repeated ordinary fire and frees the slot after 15s
   e.admin(0, { kind: "off" });
   expect(p.guideTicks).toBe(0);
 });
-it("guidance appears in random supplies", () => {
+it("all supplies appear in random supplies", () => {
   const found = new Set<number>();
   for (let seed = 1; seed <= 64; seed++) {
     const e = game(
@@ -431,8 +437,281 @@ it("guidance appears in random supplies", () => {
     e.step();
     e.state.boxes.forEach((t) => found.add(t.gear));
   }
-  expect([...found].sort()).toEqual([1, 2, 3, 4, 5]);
+  expect([...found].sort()).toEqual([1, 2, 3, 4, 5, 6]);
 });
+describe("tracking missile", () => {
+  const openField = (e: ReturnType<typeof sample>, w = 40, h = 30) => {
+    const g = e.state;
+    g.w = w;
+    g.h = h;
+    g.tiles = [];
+    g.shots = [];
+    g.boxes = [];
+    g.mines = [];
+    g.fx = [];
+    return g;
+  };
+  const launch = (e: ReturnType<typeof sample>) => {
+    const g = e.state,
+      p = g.tanks[0];
+    p.gear = missileGear;
+    p.cd = 0;
+    p.charge = 0;
+    e.inputs[0].fire = true;
+    e.step();
+    e.inputs[0].fire = false;
+    return g.shots.find((s) => s.kind === "missile")!;
+  };
+  const delta = (a: number, b: number) =>
+    Math.atan2(Math.sin(a - b), Math.cos(a - b));
+
+  it("takes one slot and fires one missile at 0.9x base speed", () => {
+    const e = sample(1),
+      g = openField(e),
+      p = g.tanks[0];
+    g.tanks[1].alive = false;
+    Object.assign(p, { x: 2, y: 5, a: 0, cd: 0 });
+    g.boxes.push({ x: p.x, y: p.y, gear: missileGear });
+    e.step();
+    expect(p.gear).toBe(missileGear);
+    g.boxes = [];
+    p.cd = 0;
+    e.inputs[0].fire = true;
+    e.step();
+    e.inputs[0].fire = false;
+    const shot = g.shots.find((s) => s.kind === "missile")!;
+    expect(shot).toBeTruthy();
+    expect(p.gear).toBe(0);
+    expect(p.cd).toBe(60);
+    expect(Math.hypot(shot.v.x, shot.v.y)).toBeCloseTo(1);
+    const x = shot.x,
+      y = shot.y;
+    e.step();
+    expect(Math.hypot(shot.x - x, shot.y - y)).toBeCloseTo(missileSpeed * dt, 6);
+  });
+
+  it("turns smoothly toward the nearest enemy on a curved path", () => {
+    const e = sample(1),
+      g = openField(e),
+      p = g.tanks[0],
+      target = g.tanks[1];
+    Object.assign(p, { x: 4, y: 5, a: 0, cd: 0 });
+    Object.assign(target, { x: 12, y: 12, alive: true, shield: 0 });
+    const shot = launch(e);
+    const wanted = Math.atan2(target.y - shot.y, target.x - shot.x);
+    const points = [{ x: shot.x, y: shot.y }];
+    const initial = Math.atan2(shot.v.y, shot.v.x);
+    let previous = initial,
+      most = 0;
+    for (let i = 0; i < 70; i++) {
+      e.step();
+      if (!g.shots.includes(shot)) break;
+      const angle = Math.atan2(shot.v.y, shot.v.x);
+      most = Math.max(most, Math.abs(delta(angle, previous)));
+      previous = angle;
+      points.push({ x: shot.x, y: shot.y });
+    }
+    expect(g.shots).toContain(shot);
+    expect(Math.abs(delta(previous, wanted))).toBeLessThan(
+      Math.abs(delta(initial, wanted)),
+    );
+    expect(Math.abs(previous - initial)).toBeGreaterThan(0.2);
+    expect(most).toBeLessThanOrEqual(missileTurn * dt + 1e-6);
+    expect(most).toBeGreaterThan(0);
+    const a = points[0],
+      b = points[Math.floor(points.length / 3)],
+      c = points[points.length - 1];
+    const cross =
+      (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    expect(Math.abs(cross)).toBeGreaterThan(0.05);
+  });
+
+  it("flies straight with no target and expires after 15 seconds", () => {
+    const e = sample(1),
+      g = openField(e, 80, 20),
+      p = g.tanks[0];
+    g.tanks[1].alive = false;
+    Object.assign(p, { x: 2, y: 5, a: 0, cd: 0 });
+    const shot = launch(e);
+    const x = shot.x,
+      y = shot.y;
+    for (let n = 1; n < 899; n++) e.step();
+    expect(g.shots).toContain(shot);
+    expect(shot.life).toBe(1);
+    expect(shot.y).toBeCloseTo(y, 6);
+    expect(shot.x).toBeGreaterThan(x + 40);
+    e.step();
+    expect(g.shots).not.toContain(shot);
+  });
+
+  it("switches to the next nearest target when the first disappears", () => {
+    const e = sample(1, 3),
+      g = openField(e),
+      p = g.tanks[0],
+      first = g.tanks[1],
+      second = g.tanks[2];
+    Object.assign(p, { x: 2, y: 5, a: 0, cd: 0 });
+    Object.assign(first, { x: 10, y: 5, alive: true, shield: 0 });
+    Object.assign(second, { x: 2, y: 14, alive: true, shield: 0 });
+    const shot = launch(e);
+    for (let i = 0; i < 6; i++) e.step();
+    expect(Math.abs(shot.v.y)).toBeLessThan(0.05);
+    first.alive = false;
+    for (let i = 0; i < 40; i++) e.step();
+    expect(shot.v.y).toBeGreaterThan(0.35);
+    expect(g.shots).toContain(shot);
+  });
+
+  it("ignores a closer teammate and hits the enemy", () => {
+    const e = sample(2, 4),
+      g = openField(e),
+      p = g.tanks[0],
+      enemy = g.tanks[1],
+      ally = g.tanks[2];
+    Object.assign(p, { x: 2, y: 5, a: 0, cd: 0 });
+    Object.assign(ally, { x: 5, y: 5, alive: true, shield: 0 });
+    Object.assign(enemy, { x: 9, y: 5, alive: true, shield: 0 });
+    const shot = launch(e);
+    for (let i = 0; i < 170 && g.shots.includes(shot); i++) e.step();
+    expect(ally.alive).toBe(true);
+    expect(ally.deaths).toBe(0);
+    expect(enemy.alive).toBe(false);
+    expect(p.kills).toBe(1);
+  });
+
+  it("uses normal hit rules for tanks, shields and invincibility", () => {
+    let e = sample(1),
+      g = openField(e, 40, 20),
+      p = g.tanks[0],
+      target = g.tanks[1];
+    Object.assign(p, { x: 2, y: 5, a: 0, cd: 0 });
+    Object.assign(target, {
+      x: 6,
+      y: 5,
+      alive: true,
+      shield: 0,
+      gear: 0,
+      power: 0,
+    });
+    let shot = launch(e);
+    for (let i = 0; i < 120 && g.shots.includes(shot); i++) e.step();
+    expect(target.alive).toBe(false);
+    expect(p.kills).toBe(1);
+
+    e = sample(1);
+    g = openField(e, 40, 20);
+    p = g.tanks[0];
+    target = g.tanks[1];
+    Object.assign(p, { x: 2, y: 5, a: 0, cd: 0 });
+    Object.assign(target, {
+      x: 6,
+      y: 5,
+      alive: true,
+      shield: 0,
+      gear: 4,
+      power: 0,
+    });
+    shot = launch(e);
+    for (let i = 0; i < 120 && g.shots.includes(shot); i++) e.step();
+    expect(target.alive).toBe(true);
+    expect(target.gear).toBe(0);
+    expect(target.shield).toBe(24);
+
+    e = sample(1);
+    g = openField(e, 40, 20);
+    p = g.tanks[0];
+    target = g.tanks[1];
+    Object.assign(p, { x: 2, y: 5, a: 0, cd: 0 });
+    Object.assign(target, {
+      x: 6,
+      y: 5,
+      alive: true,
+      shield: 0,
+      gear: 0,
+      power: 1,
+    });
+    shot = launch(e);
+    for (let i = 0; i < 120 && g.shots.includes(shot); i++) e.step();
+    expect(target.alive).toBe(true);
+    expect(g.shots).not.toContain(shot);
+  });
+
+  it("does not wait for a survivor's targetless missile", () => {
+    const e = sample(0),
+      g = openField(e),
+      p = g.tanks[0];
+    Object.assign(p, { x: 2, y: 5, a: 0, cd: 0 });
+    g.tanks[1].alive = false;
+    launch(e);
+    expect(p.score).toBe(1);
+    expect(g.phase).toBe("round");
+  });
+
+  it("breaks a brick, turns a mirror and disappears on solid cover", () => {
+    let e = sample(1),
+      g = openField(e, 40, 20),
+      p = g.tanks[0],
+      target = g.tanks[1];
+    Object.assign(p, { x: 2, y: 5, a: 0, cd: 0 });
+    Object.assign(target, { x: 12, y: 5, alive: true, shield: 0 });
+    g.tiles.push({
+      x: 6,
+      y: 5,
+      kind: "brick",
+      hx: 0.2,
+      hy: 0.2,
+      hp: 1,
+      dir: 1,
+    });
+    let shot = launch(e);
+    for (let i = 0; i < 120 && g.shots.includes(shot); i++) e.step();
+    expect(target.alive).toBe(true);
+    expect(g.tiles[0].hp).toBe(0);
+    expect(g.shots).not.toContain(shot);
+
+    e = sample(1);
+    g = openField(e, 40, 20);
+    p = g.tanks[0];
+    target = g.tanks[1];
+    Object.assign(p, { x: 2, y: 5, a: 0, cd: 0 });
+    Object.assign(target, { x: 12, y: 5, alive: true, shield: 0 });
+    g.tiles.push({ x: 6, y: 5, kind: "mirror", hp: 3, dir: 1 });
+    shot = launch(e);
+    for (let i = 0; i < 120 && g.shots.includes(shot); i++) e.step();
+    expect(target.alive).toBe(true);
+    expect(g.tiles[0].dir).toBe(-1);
+    expect(g.shots).not.toContain(shot);
+  });
+});
+
+describe("portal switch", () => {
+  it("disables portals by default but keeps the teleport logic", () => {
+    const m = buildMap(0);
+    expect(m.tiles.some((t) => t.kind === "gate")).toBe(false);
+    const enabled = buildMap(0, true);
+    expect(enabled.tiles.filter((t) => t.kind === "gate")).toHaveLength(2);
+
+    const e = sample(1),
+      g = e.state,
+      p = g.tanks[0];
+    g.w = 40;
+    g.h = 30;
+    g.shots = [];
+    g.boxes = [];
+    g.mines = [];
+    Object.assign(p, { x: 4.5, y: 5.5, a: 0, gate: false, cd: 60 });
+    Object.assign(g.tanks[1], { x: 20, y: 15 });
+    g.tiles = [
+      { x: 4.5, y: 5.5, kind: "gate", hp: 3, dir: 1 },
+      { x: 12.5, y: 5.5, kind: "gate", hp: 3, dir: 1 },
+    ];
+    e.step();
+    expect(p.x).toBeCloseTo(12.5);
+    expect(p.y).toBeCloseTo(5.5);
+    expect(p.gate).toBe(true);
+  });
+});
+
 it("the preview handles a rotating mirror and return fire without changing the map", () => {
   const e = sample(1),
     g = e.state,
@@ -561,10 +840,13 @@ describe("thin maze geometry", () => {
         }
       }
       // Traverse real swept tank segments, with intact brick walls and without teleporting.
+      // Gate positions stay walkable floor when portals are disabled; include them for loop checks.
+      const enabled = buildMap(m.index, true);
       const roads = new Set(
         [
           ...m.free,
-          ...m.tiles.filter((t) => t.kind === "boost" || t.kind === "gate"),
+          ...m.tiles.filter((t) => t.kind === "boost"),
+          ...enabled.tiles.filter((t) => t.kind === "gate"),
         ].map((p) => p.x + p.y * m.w),
       );
       const q = [m.spawns[0]],

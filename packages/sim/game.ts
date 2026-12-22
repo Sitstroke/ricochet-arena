@@ -1,12 +1,15 @@
 import { maps, generator, tier, dist, mix } from "../content/maps.ts";
 import type { Point } from "../content/maps.ts";
-import { idle, int, gear, guideGear, guideSeconds } from "../protocol/index.ts";
+import { idle, int, gear, guideGear, guideSeconds, missileGear } from "../protocol/index.ts";
 import type { Seat, Config, Control } from "../protocol/index.ts";
 import {
   B,
   R,
   speed,
   shotSeconds,
+  missileSeconds,
+  missileSpeed,
+  missileTurn,
   dt,
   disc,
   sweep,
@@ -59,6 +62,8 @@ export type Shot = Point & {
   left: number;
   bounced: boolean;
   departing?: number;
+  kind?: "missile";
+  trail?: Point[];
 };
 type Mine = Point & { owner: number; age: number };
 export type Effect = Point & {
@@ -296,6 +301,14 @@ export function game(c: Config, seats: Seat[], seed: number) {
       p.cd = 60;
       return;
     }
+    if (p.gear === missileGear) {
+      g.shots.push(makeMissile(g, p, ++counter));
+      p.gear = 0;
+      p.cd = 60;
+      p.flash = 6;
+      event("fire", p);
+      return;
+    }
     if (p.gear === 3) {
       if (g.tiles.some((o) => o.kind === "gate" && dist(p, o) < 1.4)) return;
       g.mines.push({ x: p.x, y: p.y, owner: p.i, age: 0 });
@@ -364,6 +377,64 @@ export function game(c: Config, seats: Seat[], seed: number) {
       ) && --s.life > 0
     );
   }
+  function flyMissile(s: Shot) {
+    const candidates = targets(s.owner).filter((p) => p.i !== s.owner);
+    if (candidates.length) {
+      let target = candidates[0],
+        gap = dist(s, target);
+      for (const p of candidates) {
+        const d = dist(s, p);
+        if (d < gap) {
+          gap = d;
+          target = p;
+        }
+      }
+      const current = Math.atan2(s.v.y, s.v.x),
+        wanted = Math.atan2(target.y - s.y, target.x - s.x),
+        difference = Math.atan2(
+          Math.sin(wanted - current),
+          Math.cos(wanted - current),
+        ),
+        turn = Math.max(
+          -missileTurn * dt,
+          Math.min(missileTurn * dt, difference),
+        );
+      if (turn) {
+        const a = current + turn;
+        s.v = { x: Math.cos(a), y: Math.sin(a) };
+      }
+    }
+    const step = missileSpeed * dt;
+    const wall = sweep(g, s, s.v, step, B);
+    let length = wall?.t ?? step,
+      victim: Tank | undefined;
+    for (const p of candidates) {
+      const n = disc(s, s.v, p, R + B);
+      if (n <= length) {
+        length = n;
+        victim = p;
+      }
+    }
+    Object.assign(s, plus(s, s.v, length));
+    if (victim) {
+      hit(victim, s.owner);
+      event("spark", s);
+      return false;
+    }
+    if (wall) {
+      const o = wall.wall;
+      if (o?.kind === "brick") o.hp--;
+      if (o?.kind === "mirror") o.dir *= -1;
+      event("spark", s);
+      return false;
+    }
+    if (s.life % 3 === 0) {
+      s.trail ??= [];
+      s.trail.push({ x: s.x, y: s.y });
+      if (s.trail.length > 32) s.trail.shift();
+    }
+    return --s.life > 0;
+  }
   const label = (w: number) => (team ? ["蓝队", "红队"][w] : ts[w].name);
   function finish(w: number, final: boolean) {
     if (!points && w >= 0) {
@@ -430,7 +501,9 @@ export function game(c: Config, seats: Seat[], seed: number) {
         event("drop", p);
         return false;
       });
-    g.shots = g.shots.filter(fly);
+    g.shots = g.shots.filter((s) =>
+      s.kind === "missile" ? flyMissile(s) : fly(s),
+    );
     g.mines = g.mines.filter((m) => {
       if (++m.age > 720) return false;
       if (m.age > 48 && targets(m.owner).some((p) => dist(p, m) < 0.56)) {
@@ -455,8 +528,13 @@ export function game(c: Config, seats: Seat[], seed: number) {
       const alive = new Set(ts.filter((p) => p.alive).map(side));
       if (alive.size <= 1) {
         g.phase = "last";
+        const pendingShot = g.shots.some(
+          (s) =>
+            s.kind !== "missile" ||
+            targets(s.owner).some((p) => p.i !== s.owner),
+        );
         if (
-          (!g.shots.length &&
+          (!pendingShot &&
             !ts.some(
               (p) =>
                 (p.alive && p.charge) ||
@@ -496,6 +574,26 @@ function makeShot(
     life: spread ? 75 : shotSeconds * 60,
     left: spread ? 1 : 6,
     bounced: false,
+  };
+}
+
+function makeMissile(f: Field, p: Tank, id: number): Shot {
+  const v = direction(p.a);
+  const muzzle = Math.min(
+    0.4,
+    Math.max(0, (sweep(f, p, v, 0.4)?.t ?? 0.401) - 0.001),
+  );
+  const start = plus(p, v, muzzle);
+  return {
+    ...start,
+    v,
+    id,
+    owner: p.i,
+    life: missileSeconds * 60,
+    left: 0,
+    bounced: false,
+    kind: "missile",
+    trail: [{ x: start.x, y: start.y }],
   };
 }
 
