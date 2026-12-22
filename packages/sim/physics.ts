@@ -2,6 +2,7 @@ import type { Point, Tile } from "../content/maps.ts";
 import { clamp } from "../protocol/index.ts";
 // Ordinary shots and the trajectory guide share a single time limit.
 export const shotSeconds = 7;
+export const shotLimit = 5;
 export const missileSeconds = 15;
 export const missileTurn = 2.2;
 export const R = 0.348,

@@ -7,6 +7,7 @@ import {
   R,
   speed,
   shotSeconds,
+  shotLimit,
   missileSeconds,
   missileSpeed,
   missileTurn,
@@ -321,7 +322,8 @@ export function game(c: Config, seats: Seat[], seed: number) {
       rapid = !!(p.power & 4);
     if (
       !spread &&
-      g.shots.filter((s) => s.owner === p.i).length >= (rapid ? 6 : 3)
+      g.shots.filter((s) => s.owner === p.i && s.kind !== "missile").length >=
+        (rapid ? shotLimit * 2 : shotLimit)
     )
       return;
     if (spread) p.gear = 0;

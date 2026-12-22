@@ -26,6 +26,7 @@ with tempfile.TemporaryDirectory() as temp:
    assert "瞄准辅助线" in page.locator("dialog").inner_text()
    assert "追踪导弹" in page.locator("dialog").inner_text()
    assert "7 秒" in page.locator("dialog").inner_text()
+   assert "每辆坦克同时最多有 5 发普通弹在场" in page.locator("dialog").inner_text()
    page.screenshot(path=".qa/items.png")
    click("close")
    click("dual");click("launch");page.wait_for_selector("#field")

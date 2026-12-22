@@ -1,7 +1,7 @@
 {
   "name": "ricochet-arena",
   "productName": "Ricochet Arena",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "折返火线 · 2–10 辆坦克同场对战，支持单机、本地双人和局域网好友联机。",
   "author": "Sitstroke",

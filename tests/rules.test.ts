@@ -16,6 +16,7 @@ import {
   R,
   laserRay,
   laserWidth,
+  shotLimit,
   missileSpeed,
   missileTurn,
   dt,
@@ -273,6 +274,73 @@ it("normal rounds expire on step 420 and still start with six ricochets", () => 
   expect(g.shots[0].life).toBe(1);
   e.step();
   expect(g.shots).toHaveLength(0);
+});
+it("keeps five ordinary shells and waits for the oldest to expire before the sixth", () => {
+  const e = sample(1),
+    g = e.state,
+    p = g.tanks[0];
+  g.w = 100;
+  g.h = 20;
+  g.tiles = [];
+  Object.assign(p, { x: 2, y: 5, a: 0, cd: 0, gear: 0 });
+  Object.assign(g.tanks[1], { x: 95, y: 15, alive: true, shield: 0 });
+  e.inputs[0].fire = true;
+  let steps = 0;
+  while (g.shots.length < shotLimit && steps++ < 200) e.step();
+  expect(g.shots).toHaveLength(shotLimit);
+  for (let i = 0; i < 20; i++) e.step();
+  expect(g.shots).toHaveLength(shotLimit);
+  const initial = new Set(g.shots.map((s) => s.id));
+  steps = 0;
+  while (g.shots.length === shotLimit && steps++ < 500) e.step();
+  expect(g.shots.length).toBeLessThan(shotLimit);
+  e.step();
+  expect(g.shots).toHaveLength(shotLimit);
+  expect(g.shots.some((s) => !initial.has(s.id))).toBe(true);
+  e.inputs[0].fire = false;
+});
+it("raises the ordinary shell cap to ten with rapid fire", () => {
+  const e = sample(1),
+    g = e.state,
+    p = g.tanks[0];
+  g.w = 120;
+  g.h = 20;
+  g.tiles = [];
+  Object.assign(p, { x: 2, y: 5, a: 0, cd: 0, gear: 0, power: 4 });
+  Object.assign(g.tanks[1], { x: 115, y: 15, alive: true, shield: 0 });
+  e.inputs[0].fire = true;
+  let steps = 0;
+  while (g.shots.length < 10 && steps++ < 200) e.step();
+  expect(g.shots).toHaveLength(10);
+  for (let i = 0; i < 20; i++) e.step();
+  expect(g.shots).toHaveLength(10);
+  expect(g.shots.every((s) => s.owner === 0)).toBe(true);
+});
+it("does not count a tracking missile against the ordinary shell limit", () => {
+  const e = sample(1),
+    g = e.state,
+    p = g.tanks[0];
+  g.w = 120;
+  g.h = 60;
+  g.tiles = [];
+  Object.assign(p, { x: 2, y: 5, a: 0, alive: true, cd: 0, gear: 0 });
+  Object.assign(g.tanks[1], { x: 110, y: 50, alive: true, shield: 0 });
+  p.gear = missileGear;
+  e.inputs[0].fire = true;
+  e.step();
+  expect(g.shots.filter((s) => s.kind === "missile")).toHaveLength(1);
+  p.gear = 0;
+  p.cd = 0;
+  let steps = 0;
+  while (
+    steps++ < 200 &&
+    g.shots.filter((s) => s.kind !== "missile").length < shotLimit
+  )
+    e.step();
+  expect(g.shots.filter((s) => s.kind !== "missile")).toHaveLength(shotLimit);
+  expect(g.shots.filter((s) => s.kind === "missile")).toHaveLength(1);
+  for (let i = 0; i < 20; i++) e.step();
+  expect(g.shots.filter((s) => s.kind !== "missile")).toHaveLength(shotLimit);
 });
 it("single-use weapons and shield occupy one slot until fired or hit", () => {
   for (const gear of [1, 2, 3, 4]) {

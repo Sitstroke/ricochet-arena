@@ -630,6 +630,31 @@ th {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
+.keylist {
+  display: grid;
+  gap: 8px;
+}
+.keybind {
+  min-width: 86px;
+  min-height: 38px;
+  padding: 6px 12px;
+  font-family: Consolas, "Microsoft YaHei", monospace;
+}
+.keyhint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5em;
+  height: 1.5em;
+  margin-left: 0.45em;
+  padding: 0 0.35em;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font-size: 0.75em;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0.72;
+}
 #error {
   color: var(--accent);
   font-weight: bold;

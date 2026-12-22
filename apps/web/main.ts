@@ -17,6 +17,16 @@ import {
 } from "./menu.ts";
 import type { Room } from "./menu.ts";
 import {
+  actionForKey,
+  adminActions,
+  adminKeyUsed,
+  defaultAdminKeys,
+  keyLabel,
+  loadAdminKeys,
+  saveAdminKeys,
+} from "./adminKeys.ts";
+import type { AdminActionId } from "./adminKeys.ts";
+import {
   idle,
   botSeat,
   cleanName,
@@ -38,6 +48,7 @@ import {
   plus,
   fits,
   shotSeconds,
+  shotLimit,
 } from "../../packages/sim/physics.ts";
 const staticMode =
   location.protocol === "file:" ||
@@ -57,6 +68,8 @@ const defaults = [
 let keys: string[] = JSON.parse(localStorage.keysArena || "null") || [
   ...defaults,
 ];
+let adminKeys = loadAdminKeys();
+let adminCapture: AdminActionId | null = null;
 let name =
   localStorage.arenaName || "车手" + Math.floor(100 + Math.random() * 900);
 localStorage.arenaName = name;
@@ -151,18 +164,7 @@ function input(i = 0): Control {
   };
 }
 function keynames(i: number) {
-  return keys
-    .slice(i * 5, i * 5 + 5)
-    .map((x) =>
-      x
-        .replace("Key", "")
-        .replace("ArrowUp", "↑")
-        .replace("ArrowDown", "↓")
-        .replace("ArrowRight", "→")
-        .replace("ArrowLeft", "←")
-        .replace("Digit", ""),
-    )
-    .join(" ");
+  return keys.slice(i * 5, i * 5 + 5).map(keyLabel).join(" ");
 }
 const send = (m: object) => {
   if (sock?.readyState === WebSocket.OPEN) sock.send(JSON.stringify(m));
@@ -658,12 +660,61 @@ function powerMenu() {
       state.tanks[mine[targetSlot]],
       mine.length === 2,
       !!engine,
+      adminKeys,
     );
 }
 function closeDialog() {
   modal.close();
   capture = -1;
+  adminCapture = null;
   paused = false;
+}
+function performAdminAction(id: AdminActionId) {
+  if (!admin || !state || state.phase === "over") return;
+  const tank = state.tanks[mine[targetSlot]];
+  if (id === "jump") {
+    if (state.phase === "round") return toast("等待下一回合");
+    if (!tank?.alive) return toast("当前无法瞬移");
+    resetInput();
+    jump = true;
+    closeDialog();
+    return;
+  }
+  if (id === "gear") {
+    if (state.phase === "round") return toast("等待下一回合");
+    if (!tank?.alive) return toast("当前无法切换装备");
+    ability({ kind: "gear", value: (tank.gear + 1) % gear.length });
+    return;
+  }
+  if (id.startsWith("power")) {
+    ability({ kind: "toggle", value: Number(id.slice(5)) });
+    return;
+  }
+  ability({ kind: id });
+}
+function adminKeySettings() {
+  adminCapture = null;
+  dialog(
+    "管理员快捷键",
+    '<small>点击按键后按下新的键；Esc 取消。快捷键仅在管理员登录后的对局中生效，普通操作按键和 F8 保留。</small><div class="keylist">' +
+      adminActions
+        .map(
+          (a) =>
+            '<div class="spread"><span>' +
+            a.label +
+            "</span>" +
+            btn(
+              "adminbind:" + a.id,
+              keyLabel(adminKeys[a.id]),
+              "",
+              "secondary keybind",
+            ) +
+            "</div>",
+        )
+        .join("") +
+      "</div>" +
+      btn("admindefault", "恢复默认快捷键", "settings"),
+  );
 }
 async function authenticate(login: boolean) {
   if (authPending) return;
@@ -739,7 +790,8 @@ function settings() {
         admin ? "logout" : "login",
         admin ? "退出管理员" : "管理员登录",
         "crown",
-      ),
+      ) +
+      (admin ? btn("adminkeys", "管理员快捷键", "settings") : ""),
   );
 }
 async function act(id: string) {
@@ -798,7 +850,7 @@ async function act(id: string) {
       <div class="supplies">${descriptions.map((s, i) => `<div><canvas width="72" height="72" aria-hidden="true"></canvas><div><strong>${gear[i + 1]}</strong><p>${s}</p></div></div>`).join("")}</div>
       <hr><h3>驾驶与开火</h3>
       <p>一号　${esc(keynames(0))}<br>二号　${esc(keynames(1))}<br>依次为前进、后退、左转、右转、开火。手机横屏左手摇杆，右手开火。</p>
-      <p>车头决定炮口方向。普通弹最多存在 ${shotSeconds} 秒，可反弹 6 次，也能击中自己。每辆坦克同时最多有 3 发普通弹在场。</p>
+      <p>车头决定炮口方向。普通弹最多存在 ${shotSeconds} 秒，可反弹 6 次，也能击中自己。每辆坦克同时最多有 ${shotLimit} 发普通弹在场。</p>
       <p>绿箭头加速，青色挡板反弹后旋转，砖墙可以打破。传送门暂时关闭。</p>
       <p>生存赛先得 5 分获胜。积分赛 3 分钟，阵亡后 3 秒复活。团队赛默认免疫友军伤害。</p>
       <small>对战中按 F8 或点皇冠，可打开管理员面板。</small>` +
@@ -823,6 +875,21 @@ async function act(id: string) {
     keys = [...defaults];
     localStorage.keysArena = JSON.stringify(keys);
     settings();
+    return;
+  }
+  if (k === "adminkeys") {
+    adminKeySettings();
+    return;
+  }
+  if (k === "adminbind" && v) {
+    adminCapture = v as AdminActionId;
+    toast("请按下新按键");
+    return;
+  }
+  if (k === "admindefault") {
+    adminKeys = { ...defaultAdminKeys };
+    saveAdminKeys(adminKeys);
+    adminKeySettings();
     return;
   }
   if (k === "login") {
@@ -989,6 +1056,7 @@ document.addEventListener("change", (e) => {
 });
 modal.onclose = () => {
   const field = modal.querySelector<HTMLInputElement>("#pass");
+  adminCapture = null;
   if (!modal.open && field) field.value = "";
 };
 modal.oncancel = (e) => {
@@ -996,12 +1064,36 @@ modal.oncancel = (e) => {
   else {
     paused = false;
     capture = -1;
+    adminCapture = null;
   }
 };
 window.addEventListener("keydown", (e) => {
+  if (adminCapture && modal.open) {
+    e.preventDefault();
+    if (e.code === "Escape") {
+      adminKeySettings();
+      return;
+    }
+    if (
+      e.code === "F8" ||
+      keys.includes(e.code) ||
+      adminKeyUsed(adminKeys, e.code, adminCapture)
+    ) {
+      toast("此键已使用");
+      return;
+    }
+    adminKeys[adminCapture] = e.code;
+    saveAdminKeys(adminKeys);
+    adminKeySettings();
+    return;
+  }
   if (capture >= 0 && modal.open && e.code !== "Escape") {
     e.preventDefault();
-    if (keys.includes(e.code) || e.code === "F8") {
+    if (
+      keys.includes(e.code) ||
+      e.code === "F8" ||
+      adminKeyUsed(adminKeys, e.code)
+    ) {
       toast("此键已使用");
       return;
     }
@@ -1036,6 +1128,13 @@ window.addEventListener("keydown", (e) => {
     if (!e.repeat && e.code === keys[4]) taps.add(0);
     if (!e.repeat && e.code === keys[9]) taps.add(1);
     transmit();
+    return;
+  }
+  if (!admin || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+  const adminAction = actionForKey(adminKeys, e.code);
+  if (adminAction) {
+    e.preventDefault();
+    performAdminAction(adminAction);
   }
 });
 window.addEventListener("keyup", (e) => {

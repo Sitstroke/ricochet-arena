@@ -1,6 +1,8 @@
 import { btn, choice, dialog, el, modal } from "./menu.ts";
 import { gear, powers } from "../../packages/protocol/index.ts";
 import type { State, Tank } from "../../packages/sim/game.ts";
+import { keyHint } from "./adminKeys.ts";
+import type { AdminActionId, AdminKeys } from "./adminKeys.ts";
 
 // The offline file has no server identity. Unlock only its in-memory engine.
 export async function verifyOffline(pin: string) {
@@ -50,14 +52,28 @@ export function askPin(inGame: boolean, local: boolean) {
   );
   el("pass").focus();
 }
-export function showPanel(g: State, p: Tank, dual: boolean, local: boolean) {
+export function showPanel(
+  g: State,
+  p: Tank,
+  dual: boolean,
+  local: boolean,
+  keys: AdminKeys,
+) {
+  const hint = (id: AdminActionId) => keyHint(id, keys);
   dialog(
     "管理员能力",
     (dual ? choice("target", ["P1 · 蓝方", "P2 · 红方"], p.i) : "") +
       '<div class="adminGrid">' +
-      powers.map((s, i) => btn("toggle:" + i, s)).join("") +
-      btn("super", "超级坦克", "crown", "primary") +
-      btn("off", "恢复正常") +
+      powers
+        .map((s, i) =>
+          btn("toggle:" + i, s + hint(("power" + i) as AdminActionId)),
+        )
+        .join("") +
+      btn("super", "超级坦克" + hint("super"), "crown", "primary") +
+      btn("off", "恢复正常" + hint("off")) +
+      '</div><div class="adminGrid">' +
+      btn("revive", "原地复活" + hint("revive")) +
+      btn("jump", "瞬移" + hint("jump")) +
       '</div><div class="pair"><select id="weapon" aria-label="指定装备">' +
       gear
         .map(
@@ -72,11 +88,10 @@ export function showPanel(g: State, p: Tank, dual: boolean, local: boolean) {
         )
         .join("") +
       "</select>" +
-      btn("gear", "装备") +
-      '</div><div class="adminGrid">' +
-      btn("jump", "瞬移") +
-      btn("revive", "原地复活") +
+      btn("gear", "装备" + hint("gear")) +
       '</div><div class="spread"><small id="adminTip"></small>' +
+      btn("adminkeys", "快捷键设置", "settings") +
+      '</div><div class="spread">' +
       btn("logout", "退出管理员", "", "ghost") +
       "</div>",
   );
