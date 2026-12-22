@@ -14,9 +14,14 @@ html = html.replace(
   /<link rel="stylesheet" [^>]+href="\/([^"]+)">/,
   (_, path) => "<style>" + read(path) + "</style>",
 );
+html = html.replace(
+  "</head>",
+  '<meta name="arena-static" content="1"></head>',
+);
 if (
   !html.includes("<style>") ||
   !html.includes('<script type="module">') ||
+  !html.includes('name="arena-static"') ||
   html.includes("/assets/")
 )
   throw Error("打包失败");

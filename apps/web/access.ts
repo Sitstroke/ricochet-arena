@@ -8,7 +8,9 @@ export async function verifyOffline(pin: string) {
     'meta[name="offline-verify"]',
   )?.content;
   if (!verifier)
-    throw Error("此单机版未设置管理员密码。请用源码运行 npm run admin 后重新构建。");
+    throw Error(
+      "当前静态版未配置管理员。本地完整版可运行 npm run admin 后重新构建。",
+    );
   if (!crypto.subtle)
     throw Error("请用新版浏览器打开完整的单机文件");
   const [salt, expected] = verifier.split(".");

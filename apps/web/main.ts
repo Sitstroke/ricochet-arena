@@ -39,6 +39,9 @@ import {
   fits,
   shotSeconds,
 } from "../../packages/sim/physics.ts";
+const staticMode =
+  location.protocol === "file:" ||
+  !!document.querySelector('meta[name="arena-static"]');
 const defaults = [
   "KeyW",
   "KeyS",
@@ -184,7 +187,7 @@ function back() {
   send({ type: "exit" });
   sock?.close();
   sock = undefined;
-  if (location.protocol !== "file:") window.history.replaceState({}, "", "/");
+  if (!staticMode) window.history.replaceState({}, "", "/");
   home(name, admin, sound);
 }
 function setAccess(value: boolean) {
@@ -195,8 +198,8 @@ function setAccess(value: boolean) {
     ?.classList.toggle("unlocked", value);
 }
 async function session(route = "session", body?: unknown) {
-  if (location.protocol === "file:")
-    throw Error("联机请双击“启动游戏”进入服务器版。");
+  if (staticMode)
+    throw Error("当前为静态单机版，联机请运行完整版游戏服务。");
   const res = await fetch("/" + route, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -243,7 +246,7 @@ function connect(request?: object, attempt = 0) {
     if (m.room) {
       room = m.room;
       if (!room) return;
-      if (location.protocol !== "file:")
+      if (!staticMode)
         window.history.replaceState({}, "", "/?room=" + room.code);
       if (room.inGame && state?.phase === "over" && modal.open) stats(true);
       if (!room.inGame && mode !== "edit") {
@@ -678,7 +681,7 @@ async function authenticate(login: boolean) {
   authPending = true;
   action.disabled = true;
   try {
-    if (location.protocol === "file:") {
+    if (staticMode) {
       if (login && !(await verifyOffline(pass)))
         throw Error("管理员密码不正确");
       setAccess(login);
@@ -830,10 +833,10 @@ async function act(id: string) {
     return;
   }
   if (k === "online") {
-    if (location.protocol === "file:") {
+    if (staticMode) {
       dialog(
         "联网对战",
-        "<p>当前为单机版。请在游戏文件夹内双击“启动游戏.cmd”，或用“局域网联机.cmd”邀请同一 Wi-Fi 的好友。</p>" +
+        "<p>当前为静态单机版，仅支持单人挑战和本地双人。好友联机请在本机或服务器上运行完整版游戏服务。</p>" +
           btn("close", "知道了", "", "primary"),
       );
       return;
@@ -1042,9 +1045,11 @@ window.addEventListener("blur", resetInput);
 document.addEventListener("visibilitychange", resetInput);
 const code = new URLSearchParams(location.search).get("room");
 home(name, admin, sound);
-const initialSession = session()
-  .then(() => {
-    if (mode === "home" && !modal.open) home(name, admin, sound);
-  })
-  .catch(() => {});
-if (code) online(code);
+const initialSession = staticMode
+  ? Promise.resolve()
+  : session()
+      .then(() => {
+        if (mode === "home" && !modal.open) home(name, admin, sound);
+      })
+      .catch(() => {});
+if (code && !staticMode) online(code);
