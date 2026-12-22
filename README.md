@@ -2,6 +2,17 @@
 
 一款俯视角坦克网页游戏。推荐第一局选「单人挑战」，总数 4 辆、普通人机、个人积分。先对着墙试射，留意反弹回来的圆球也能击中自己。
 
+## 下载 Windows 应用
+
+[下载 Windows 64 位便携版](https://github.com/Sitstroke/ricochet-arena/releases/latest)（单个 EXE，无需安装 Node.js）。
+
+- 双击 `RicochetArena-1.0.0-win-x64.exe` 启动。程序会自动启动本地服务，并用 Edge 的应用窗口打开游戏；没有 Edge 时回退到默认浏览器。
+- 本地单人挑战和本地双人可以离线游玩；好友联机由房主在应用内创建房间，同一局域网的其他设备用浏览器打开邀请链接加入。
+- 保持启动后的命令行窗口开启；关闭窗口或按 Ctrl+C 结束服务。运行期间再次双击 EXE 会复用已有服务并打开游戏窗口。
+- 端口在 4174–4199 之间自动选择空闲值。首次启动后请在 Windows 防火墙中允许「专用网络」，否则其他设备无法访问联机地址。
+- 应用数据保存在 `%LOCALAPPDATA%\Ricochet Arena`。打包版不包含 `admin.local`，管理员面板在打包版中关闭，完整管理员功能仅用于源码或本机完整版。
+- EXE 未做代码签名，Windows 可能显示「未知发布者」。对应的 SHA-256 在 Release 的 `SHA256SUMS.txt` 中。
+
 ## 在线试玩
 
 打开 [GitHub Pages 在线版](https://sitstroke.github.io/ricochet-arena/) 可直接玩单人挑战和本地双人，手机建议横屏。在线版是自包含的静态页面，不连接房间服务器，也不提供管理员面板；好友联机请使用下面的完整启动方式。
@@ -20,12 +31,12 @@
 
 ## 创建一局好友对战
 
-1. 主机和好友连到同一可信局域网。主机运行「局域网联机.cmd」，在新打开的网页选择「好友联机」，创建房间。
+1. 主机和好友连到同一可信局域网。主机双击 Windows 便携版 EXE，或运行「局域网联机.cmd」，在新打开的网页选择「好友联机」，创建房间。
 2. 选个人或团队、生存或积分、上场总数。选择是否添加人机、数量和简单 / 普通 / 困难档。总数包含房主和所有人机，最多 10 辆。两个人带四辆人机打 3v3 时，总数选 6，人机选 4。
 3. 在房间里复制邀请链接发给好友。好友在手机或电脑浏览器打开链接，或先进入同一服务器再输入房间码。每位真人用独立设备或独立浏览器配置文件。同一个浏览器的多个普通标签页共享身份。
 4. 好友准备后房主开局。等待期间房主可以重新设置，修改后需要再次准备。比赛中网络中断会自动托管，保留页面等待重连。所有人都断线时，房间最多保留 30 秒。结算后可以回房再战。
 
-**好友打不开链接时**，请检查是否误用了本机端口 4173，或链接是否包含 localhost、127.0.0.1。多网卡主机可用 ipconfig 查看 Wi-Fi 或以太网的 IPv4 地址，将邀请链接主机名换成该地址，保留 4174 端口与房间参数。检查路由器是否启用访客隔离，防火墙是否允许 Node 在专用网络通信。不要将局域网端口直接转发到公网。
+**好友打不开链接时**，请检查是否误用了本机端口 4173，或链接是否包含 localhost、127.0.0.1。多网卡主机可用 ipconfig 查看 Wi-Fi 或以太网的 IPv4 地址，将邀请链接主机名换成该地址，并保留实际端口与房间参数。检查路由器是否启用访客隔离，防火墙是否允许程序在专用网络通信。不要将局域网端口直接转发到公网。
 
 ## 操作和规则
 
@@ -83,6 +94,8 @@ npm.cmd start
 
 构建会执行类型检查，再更新 apps/web/dist 和单机 HTML。只玩发布包可跳过依赖安装与编译。服务端从环境变量读取 HOST、PORT、PUBLIC_ORIGIN 和 ARENA_DATA。默认在 data/arena.sqlite 存储管理员操作记录和赛果，活跃房间在内存中，重启会中断对战。发布给别人时请勿复制 data 或个人配置。
 
+构建 Windows 便携版 EXE 需要 Node.js 24.12.0，执行 `npm.cmd run desktop:dist` 后产物位于 `release/RicochetArena-1.0.0-win-x64.exe`。`desktop/sea-entry.mjs` 是独立启动器，会把网页、服务端和数据库 Worker 打入 Node.js 单可执行文件（SEA）的资源段，并在本地 `%LOCALAPPDATA%\Ricochet Arena` 解包运行；`deploy/desktop.mjs` 生成打包输入，`deploy/sea.mjs` 注入资源并写入图标与版本信息。
+
 **互联网部署**需要另备主机和域名。本包没有绑定公网服务。保留 Node 监听 127.0.0.1:4173，将 PUBLIC_ORIGIN 设为实际 HTTPS 站点源，例如 https://game.example.com（末尾无斜杠）。给 Caddy 设置 ARENA_DOMAIN 为对应域名，使用 deploy/Caddyfile 反向代理网页、接口和 WebSocket。检查 /health 返回 ready 为 true，再从外网验证登录、邀请和重连。更新前等对局结束，停服并备份旧程序与整个数据目录。若回滚，停服后恢复配套的程序和数据，再重启验证。
 
 ## 验证与打包
@@ -94,3 +107,4 @@ npm.cmd start
 - node tests/load.ts 196 在本机临时服务上跑两个满员房，覆盖 10 客户端和 1 客户端加 9 辆困难人机，检查重连、托管、权限、结算和再战。
 - python -X utf8 tests/smoke.py 需要 Python、Playwright 和 Edge。使用临时数据库测试浏览器、单机文件、管理员与模拟触屏，在 .qa 保存截图。模拟触屏未覆盖真实手机性能和无线网络波动。
 - python -X utf8 deploy/package.py 在项目上层目录生成完整 ZIP。打包前请重新构建。发布包保留 ws 的 LICENSE。
+- npm.cmd run desktop:dist 生成 Windows 单文件 EXE；推送 `v*` 标签后，`.github/workflows/release.yml` 会在 Windows 构建并上传到 GitHub Release。

@@ -1,0 +1,71 @@
+name: Release Windows app
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build Windows executable
+        run: npm run desktop:dist
+
+      - name: Verify release executable
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $file = "release\RicochetArena-$version-win-x64.exe"
+          if (-not (Test-Path $file)) { throw "Missing $file" }
+          $item = Get-Item $file
+          if ($item.Length -lt 50MB) { throw "Unexpectedly small executable: $($item.Length)" }
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($item.Name)" | Set-Content -Path release\SHA256SUMS.txt -Encoding ascii
+          Write-Host "Built $($item.Name) ($($item.Length) bytes), SHA-256 $hash"
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tag = "${{ github.ref_name }}"
+          $repo = "${{ github.repository }}"
+          $file = "release\RicochetArena-$version-win-x64.exe"
+          $notes = @"
+          折返火线 $version Windows 64 位便携版。
+
+          - 单个 EXE，无需安装 Node.js。
+          - 双击后自动启动本地游戏服务，并用 Edge 应用窗口打开游戏。
+          - 支持本地单人挑战、本地双人，以及在应用内创建房间后让同一局域网的朋友用浏览器加入。
+          - 本版本未做代码签名，Windows 可能显示“未知发布者”。
+          - 保持命令行窗口开启；关闭窗口或按 Ctrl+C 即可结束服务。
+
+          校验文件：SHA256SUMS.txt
+          "@
+          $notes | Set-Content -Path release\release-notes.md -Encoding utf8
+          gh release view $tag --repo $repo 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $file release\SHA256SUMS.txt --clobber --repo $repo
+          } else {
+            gh release create $tag $file release\SHA256SUMS.txt --title "折返火线 $tag" --notes-file release\release-notes.md --repo $repo
+          }

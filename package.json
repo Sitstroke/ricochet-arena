@@ -1,6 +1,10 @@
 {
   "name": "ricochet-arena",
+  "productName": "Ricochet Arena",
+  "version": "1.0.0",
   "private": true,
+  "description": "折返火线 · 2–10 辆坦克同场对战，支持单机、本地双人和局域网好友联机。",
+  "author": "Sitstroke",
   "type": "module",
   "workspaces": [
     "apps/*",
@@ -13,6 +17,9 @@
     "admin": "node apps/server/admin.ts",
     "dev": "vite apps/web --configLoader native",
     "build": "tsc --noEmit && vite build apps/web --configLoader native && node deploy/offline.mjs",
+    "icon:build": "python -X utf8 deploy/icon.py",
+    "desktop:prepare": "npm run build && node deploy/desktop.mjs",
+    "desktop:dist": "npm run desktop:prepare && node deploy/sea.mjs",
     "start": "node apps/server/main.ts",
     "test": "vitest run",
     "check": "tsc --noEmit",
@@ -25,7 +32,10 @@
   "devDependencies": {
     "@types/node": "^24.10.0",
     "@types/ws": "^8.18.1",
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6",
     "prettier": "^3.7.4",
+    "rcedit": "^5.0.2",
     "typescript": "^5.9.3",
     "vite": "^7.3.0",
     "vitest": "^4.0.17"

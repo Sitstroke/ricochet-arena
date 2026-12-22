@@ -1,5 +1,7 @@
 node_modules/
 dist/
+build/sea/
+release/
 data/
 *.log
 .env

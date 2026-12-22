@@ -1,7 +1,11 @@
 import { argon2Sync, pbkdf2Sync, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
-const file = new URL("../../admin.local", import.meta.url);
+const file = process.env.ARENA_ADMIN_FILE
+  ? pathToFileURL(resolve(process.env.ARENA_ADMIN_FILE))
+  : new URL("../../admin.local", import.meta.url);
 const config = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
 export const adminConfigured = !!config;
 export const offlineVerifier: string | undefined = config?.offline;

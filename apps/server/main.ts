@@ -4,7 +4,8 @@ import type { IncomingMessage } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
-import { extname } from "node:path";
+import { extname, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { WebSocketServer, WebSocket } from "ws";
 import {
@@ -22,9 +23,16 @@ import type { Engine } from "../../packages/sim/game.ts";
 const port = Number(process.env.PORT || 4173),
   host = process.env.HOST || "127.0.0.1";
 const origin = process.env.PUBLIC_ORIGIN;
+const dist = process.env.ARENA_WEB_DIST
+  ? pathToFileURL(resolve(process.env.ARENA_WEB_DIST) + sep)
+  : new URL("../web/dist/", import.meta.url);
 const sessions = new Map<string, User>(),
   rooms = new Map<string, Room>();
-const db = new Worker(new URL("./db.ts", import.meta.url));
+const db = new Worker(
+  process.env.ARENA_DB_WORKER
+    ? pathToFileURL(process.env.ARENA_DB_WORKER)
+    : new URL("./db.ts", import.meta.url),
+);
 const pending = new Map<string, (ok: boolean) => void>();
 db.on("message", (m) => {
   pending.get(m.id)?.(m.ok);
@@ -110,7 +118,6 @@ const hello = (u: User) => ({
   version,
   invite,
 });
-const dist = new URL("../web/dist/", import.meta.url);
 const server = createServer(async (req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
